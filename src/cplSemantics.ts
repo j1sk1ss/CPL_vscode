@@ -15,6 +15,7 @@ export type MacroSym = {
   kind: "macro";
   name: string;
   value: MacroValue;
+  params?: string[]; // undefined for object-like macros, [] for NAME()
   range: Range;
   valueRange: Range;
   filePath?: string;
@@ -612,6 +613,7 @@ const EXCLUSIVE_MACRO_GROUPS: string[][] = [
 ];
 
 type DefineMacroOptions = {
+  params?: string[];
   doc?: string;
   conditions?: MacroCondition[];
 };
@@ -1219,6 +1221,7 @@ export class SemanticContext {
       kind: "macro",
       name,
       value,
+      params: opts.params,
       range: nameRange,
       valueRange,
       filePath: this.currentFilePath,

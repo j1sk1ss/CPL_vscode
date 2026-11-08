@@ -1010,11 +1010,14 @@ function macroCompletionItems(sem: SemanticContext): CompletionItem[] {
     .map((macro) => ({
       label: macro.name,
       kind: CompletionItemKind.Constant,
-      detail: `#define ${macro.name} ${macroValueString(macro.value)}`.trimEnd(),
+      detail: `#define ${macro.name}${macro.params ? `(${macro.params.join(", ")})` : ""} ${macroValueString(macro.value)}`.trimEnd(),
       documentation: macro.doc?.trim()
         ? { kind: MarkupKind.Markdown, value: macro.doc }
         : undefined,
-      insertText: macro.name,
+      insertText: macro.params
+        ? `${macro.name}(${macro.params.map((name, i) => `\${${i + 1}:${name}}`).join(", ")})$0`
+        : macro.name,
+      insertTextFormat: macro.params ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
       sortText: `3_macro_${macro.name}`
     }));
 }
@@ -1413,7 +1416,8 @@ sizeof(${formatType(sz.targetType)}) = ${computed}
         ms.value.kind === "number" ? (ms.value.raw ?? String(ms.value.value)) :
         ms.value.text;
 
-      const value = `\`\`\`cpl\n#define ${ms.name} ${v}\n\`\`\`` + (ms.doc?.trim() ? `\n\n${ms.doc}` : "");
+      const signature = ms.name + (ms.params ? `(${ms.params.join(", ")})` : "");
+      const value = `\`\`\`cpl\n#define ${signature} ${v}\n\`\`\`` + (ms.doc?.trim() ? `\n\n${ms.doc}` : "");
       return { contents: { kind: MarkupKind.Markdown, value } };
     }
   }

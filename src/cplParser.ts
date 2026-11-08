@@ -169,6 +169,7 @@ export type Token = {
   text: string;
   start: number;
   end: number;
+  macroDepth?: number;
 };
 
 type StorageMods = {
@@ -518,6 +519,8 @@ class Parser {
   private returnTypeStack: (TypeNode | undefined)[] = [];
   private sectionStack: string[] = [];
   private ppConditionStack: MacroCondition[];
+  private inPPDirective = false;
+  private macroExpansions = 0;
 
   constructor(
     text: string,
@@ -545,7 +548,79 @@ class Parser {
   }
 
   private skipEOL() {
-    while (this.t[this.i]?.kind === "eol") this.i++;
+    for (;;) {
+      while (this.t[this.i]?.kind === "eol") this.i++;
+      if (!this.expandMacroAt(this.i)) break;
+    }
+  }
+
+  private expandMacroAt(index: number): boolean {
+    if (this.inPPDirective) return false;
+    const name = this.t[index];
+    const macro = name?.kind === "ident" ? this.sem?.macros.get(name.text) : undefined;
+    if (!macro?.params || this.t[index + 1]?.text !== "(") return false;
+    if ((name.macroDepth ?? 0) > 128) return false;
+
+    const args: Token[][] = [];
+    let arg: Token[] = [];
+    let depth = 0;
+    let end = index + 2;
+    for (; end < this.t.length; end++) {
+      const token = this.t[end];
+      if (token.kind === "eol" || token.kind === "eof") break;
+      if (token.kind === "comment") continue;
+      if (token.kind === "punc" && token.text === "(") depth++;
+      else if (token.kind === "punc" && token.text === ")") {
+        if (!depth) {
+          if (arg.length || args.length || macro.params.length) args.push(arg);
+          break;
+        }
+        depth--;
+      }
+      if (token.kind === "punc" && token.text === "," && !depth) {
+        args.push(arg);
+        arg = [];
+      } else {
+        arg.push(token);
+      }
+    }
+
+    const closed = this.t[end]?.kind === "punc" && this.t[end].text === ")";
+    const range = rangeOf(this.lines, name.start, name.end);
+    this.sem?.useMacro(name.text, range);
+    let message: string | undefined;
+    if (!closed) message = `Macro '${name.text}': expected ')' on the same line`;
+    else if (args.length !== macro.params.length) {
+      message = `Macro '${name.text}': expected ${macro.params.length} arguments, got ${args.length}`;
+    } else if ((name.macroDepth ?? 0) >= 128 || this.macroExpansions >= 4096) {
+      message = `Macro '${name.text}': expansion limit exceeded`;
+    }
+    if (message) {
+      this.issues.push({ message, range });
+      // Leave a recoverable expression instead of repeatedly expanding an invalid call.
+      this.t.splice(index, end - index + (closed ? 1 : 0), {
+        kind: "int", text: "0", start: name.start, end: name.end, macroDepth: 129
+      });
+      return true;
+    }
+
+    this.macroExpansions++;
+    const bindings = new Map(macro.params.map((param, i) => [param, args[i]]));
+    const body = macro.value.kind === "raw" ? macro.value.text : "";
+    const expanded: Token[] = [];
+    for (const token of lex(body)) {
+      if (token.kind === "eof" || token.kind === "eol" || token.kind === "comment") continue;
+      const replacement = token.kind === "ident" || token.kind === "kw" ? bindings.get(token.text) : undefined;
+      if (replacement) {
+        expanded.push(...replacement.map((argToken) => ({
+          ...argToken, macroDepth: Math.max(argToken.macroDepth ?? 0, name.macroDepth ?? 0) + 1
+        })));
+      } else {
+        expanded.push({ ...token, start: name.start, end: this.t[end].end, macroDepth: (name.macroDepth ?? 0) + 1 });
+      }
+    }
+    this.t.splice(index, end - index + 1, ...expanded);
+    return true;
   }
 
   private cur(): Token { this.skipEOL(); return this.t[this.i]; }
@@ -612,6 +687,7 @@ class Parser {
     let seen = 0;
     while (j < this.t.length) {
       if (this.t[j].kind === "eol") { j++; continue; }
+      if (this.expandMacroAt(j)) continue;
       if (seen === offset) return this.t[j];
       seen++;
       j++;
@@ -1041,6 +1117,15 @@ class Parser {
   }
 
   private parsePPDirective() {
+    this.inPPDirective = true;
+    try {
+      this.parsePPDirectiveBody();
+    } finally {
+      this.inPPDirective = false;
+    }
+  }
+
+  private parsePPDirectiveBody() {
     const hashTok = this.curRaw();
     if (!this.matchRaw("punc", "#")) {
       this.issues.push({
@@ -1151,12 +1236,40 @@ class Parser {
           return;
         }
 
+        let params: string[] | undefined;
+        if (this.atRaw("punc", "(") && this.curRaw().start === nameTok.end) {
+          params = [];
+          this.i++;
+          let needsParam = !this.atRaw("punc", ")");
+          while (!this.atRaw("eof") && !this.atRaw("eol") && !this.atRaw("punc", ")")) {
+            const param = this.curRaw();
+            if (!needsParam || (param.kind !== "ident" && param.kind !== "kw")) {
+              this.issues.push({ message: "#define: expected parameter name", range: rangeOf(this.lines, param.start, param.end) });
+              this.consumePPLineEnd();
+              return;
+            }
+            this.i++;
+            if (params.includes(param.text)) {
+              this.issues.push({ message: `#define: duplicate parameter '${param.text}'`, range: rangeOf(this.lines, param.start, param.end) });
+            }
+            params.push(param.text);
+            needsParam = this.matchRaw("punc", ",");
+            if (!needsParam) break;
+          }
+          if (needsParam || !this.matchRaw("punc", ")")) {
+            const token = this.curRaw();
+            this.issues.push({ message: "#define: expected parameter name or ')'", range: rangeOf(this.lines, token.start, token.end) });
+            this.consumePPLineEnd();
+            return;
+          }
+        }
+
         const valueStartTok = this.curRaw();
         const valueStart = valueStartTok.start;
         let valueEnd = valueStart;
         const valueParts: string[] = [];
 
-        while (!this.atRaw("eof") && !this.atRaw("eol") && !this.atRaw("punc", ";")) {
+        while (!this.atRaw("eof") && !this.atRaw("eol")) {
           const tok = this.curRaw();
           this.i++;
 
@@ -1170,9 +1283,10 @@ class Parser {
 
         this.sem?.defineMacro(
           nameTok.text,
-          parseMacroValue(valueParts.join(" ").trim()),
+          params ? { kind: "raw", text: valueParts.join(" ").trim() } : parseMacroValue(valueParts.join(" ").trim()),
           rangeOf(this.lines, nameTok.start, nameTok.end),
-          rangeOf(this.lines, valueStart, valueEnd)
+          rangeOf(this.lines, valueStart, valueEnd),
+          { params, doc: this.pendingDoc }
         );
 
         this.consumePPLineEnd();
