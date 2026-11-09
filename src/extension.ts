@@ -1209,6 +1209,21 @@ The CPL declaration must match the external implementation in parameter types, r
 For C++ implementations, export a stable C symbol with \`extern "C"\` unless CPL deliberately supports C++ name mangling.`,
 
     // Modules and preprocessing
+    __BODY__: `**__BODY__** - inserts the block following a macro invocation.
+
+Use this placeholder in a macro definition. The preprocessor captures the next block, including its opening and closing braces, and substitutes it at every occurrence of \`__BODY__\`. Blocks may span multiple lines and contain nested blocks. Braces inside strings, character literals and comments do not close the block.
+
+\`\`\`cpl
+#define RUN() __BODY__
+
+RUN() {
+  i32 a = 1;
+}
+: expands to { i32 a = 1; } :
+\`\`\`
+
+If the template already surrounds \`__BODY__\` with braces, the result contains a nested block.`,
+
     from: `**from** - names a source or module from which declarations are imported.
 
 \`\`\`cpl

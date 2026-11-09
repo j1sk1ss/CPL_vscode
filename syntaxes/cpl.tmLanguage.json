@@ -21,6 +21,9 @@
       "include": "#numbers"
     },
     {
+      "include": "#preprocessorVariables"
+    },
+    {
       "include": "#functionDefinitions"
     },
     {
@@ -179,6 +182,9 @@
               "include": "#numbers"
             },
             {
+              "include": "#preprocessorVariables"
+            },
+            {
               "include": "#types"
             },
             {
@@ -188,6 +194,14 @@
               "include": "#variables"
             }
           ]
+        }
+      ]
+    },
+    "preprocessorVariables": {
+      "patterns": [
+        {
+          "name": "variable.language.preprocessor.cpl",
+          "match": "\\b__BODY__\\b"
         }
       ]
     },

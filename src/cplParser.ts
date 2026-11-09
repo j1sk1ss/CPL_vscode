@@ -558,14 +558,18 @@ class Parser {
     if (this.inPPDirective) return false;
     const name = this.t[index];
     const macro = name?.kind === "ident" ? this.sem?.macros.get(name.text) : undefined;
-    if (!macro?.params || this.t[index + 1]?.text !== "(") return false;
+    if (!macro) return false;
+    const body = macro.value.kind === "raw" ? lex(macro.value.text) : [];
+    const hasBody = body.some((token) => token.kind === "ident" && token.text === "__BODY__");
+    if (!macro.params && !hasBody) return false;
+    if (macro.params && this.t[index + 1]?.text !== "(") return false;
     if ((name.macroDepth ?? 0) > 128) return false;
 
     const args: Token[][] = [];
     let arg: Token[] = [];
     let depth = 0;
-    let end = index + 2;
-    for (; end < this.t.length; end++) {
+    let end = macro.params ? index + 2 : index;
+    for (; macro.params && end < this.t.length; end++) {
       const token = this.t[end];
       if (token.kind === "eol" || token.kind === "eof") break;
       if (token.kind === "comment") continue;
@@ -585,15 +589,36 @@ class Parser {
       }
     }
 
-    const closed = this.t[end]?.kind === "punc" && this.t[end].text === ")";
+    const closed = !macro.params || (this.t[end]?.kind === "punc" && this.t[end].text === ")");
     const range = rangeOf(this.lines, name.start, name.end);
     this.sem?.useMacro(name.text, range);
     let message: string | undefined;
     if (!closed) message = `Macro '${name.text}': expected ')' on the same line`;
-    else if (args.length !== macro.params.length) {
+    else if (macro.params && args.length !== macro.params.length) {
       message = `Macro '${name.text}': expected ${macro.params.length} arguments, got ${args.length}`;
     } else if ((name.macroDepth ?? 0) >= 128 || this.macroExpansions >= 4096) {
       message = `Macro '${name.text}': expansion limit exceeded`;
+    }
+    let block: Token[] | undefined;
+    if (!message && hasBody) {
+      let start = end + 1;
+      while (this.t[start]?.kind === "eol" || this.t[start]?.kind === "comment") start++;
+      if (this.t[start]?.kind !== "punc" || this.t[start].text !== "{") {
+        message = `Macro '${name.text}': expected '{' for __BODY__`;
+      } else {
+        let depth = 0;
+        for (let j = start; j < this.t.length; j++) {
+          const token = this.t[j];
+          if (token.kind !== "punc") continue;
+          if (token.text === "{") depth++;
+          if (token.text === "}" && --depth === 0) {
+            block = this.t.slice(start, j + 1);
+            end = j;
+            break;
+          }
+        }
+        if (!block) message = `Macro '${name.text}': expected '}' for __BODY__`;
+      }
     }
     if (message) {
       this.issues.push({ message, range });
@@ -605,10 +630,10 @@ class Parser {
     }
 
     this.macroExpansions++;
-    const bindings = new Map(macro.params.map((param, i) => [param, args[i]]));
-    const body = macro.value.kind === "raw" ? macro.value.text : "";
+    const bindings = new Map((macro.params ?? []).map((param, i) => [param, args[i]]));
+    if (block) bindings.set("__BODY__", block);
     const expanded: Token[] = [];
-    for (const token of lex(body)) {
+    for (const token of body) {
       if (token.kind === "eof" || token.kind === "eol" || token.kind === "comment") continue;
       const replacement = token.kind === "ident" || token.kind === "kw" ? bindings.get(token.text) : undefined;
       if (replacement) {

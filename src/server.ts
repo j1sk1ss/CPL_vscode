@@ -1048,6 +1048,17 @@ function generalCompletionItems(sem: SemanticContext): CompletionItem[] {
     ...functionCompletionItems(sem),
     ...globalVariableCompletionItems(sem),
     ...macroCompletionItems(sem),
+    {
+      label: "__BODY__",
+      kind: CompletionItemKind.Constant,
+      detail: "CPL macro body placeholder",
+      documentation: {
+        kind: MarkupKind.Markdown,
+        value: "In a macro definition, inserts the block following the macro invocation, including its `{` and `}`. Nested blocks are supported."
+      },
+      insertText: "__BODY__",
+      sortText: "3_macro___BODY__"
+    },
     ...builtinTypeCompletionItems(),
     ...keywordCompletionItems()
   ]);
@@ -1643,6 +1654,10 @@ connection.languages.semanticTokens.on((params) => {
   }
 
   for (const token of lex(doc.getText())) {
+    if (token.kind === "ident" && token.text === "__BODY__") {
+      addToken({ start: doc.positionAt(token.start), end: doc.positionAt(token.end) });
+      continue;
+    }
     if (token.kind !== "int" && token.kind !== "float") continue;
     addToken(
       {
