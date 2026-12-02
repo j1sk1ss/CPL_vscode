@@ -520,12 +520,16 @@ function isSelfRefParam(param: ParamSig | undefined, containerName: string): boo
   return !!param && param.type.kind === "ptr" && isTypeNamedContainer(param.type.to, containerName);
 }
 
+export function isInstanceMethod(fn: FuncOverloadSym): boolean {
+  return !!fn.isSelfMethod || hasAnnotation(fn.annotations, "self") || fn.params[0]?.name === "self";
+}
+
 function methodContractParams(fn: FuncOverloadSym): ParamSig[] {
-  return fn.params[0]?.name === "self" ? fn.params.slice(1) : fn.params;
+  return isInstanceMethod(fn) ? fn.params.slice(1) : fn.params;
 }
 
 function methodContractKey(fn: FuncOverloadSym): string {
-  const receiver = fn.params[0]?.name === "self" ? "instance" : "associated";
+  const receiver = isInstanceMethod(fn) ? "instance" : "associated";
   const params = methodContractParams(fn)
     .filter((p) => !p.isVarArgs)
     .map((p) => formatType(p.type))
@@ -535,8 +539,8 @@ function methodContractKey(fn: FuncOverloadSym): string {
 
 function sameMethodContract(a: FuncOverloadSym, b: FuncOverloadSym): boolean {
   if (a.name !== b.name) return false;
-  const aInstance = a.params[0]?.name === "self";
-  const bInstance = b.params[0]?.name === "self";
+  const aInstance = isInstanceMethod(a);
+  const bInstance = isInstanceMethod(b);
   if (aInstance !== bInstance) return false;
   if (!sameType(a.ret, b.ret)) return false;
 
@@ -584,7 +588,7 @@ function expectedArityString(fn: FuncOverloadSym): string {
 }
 
 function instanceCallParams(fn: FuncOverloadSym): ParamSig[] {
-  return fn.params[0]?.name === "self" ? fn.params.slice(1) : fn.params;
+  return isInstanceMethod(fn) ? fn.params.slice(1) : fn.params;
 }
 
 function matchesInstanceArity(fn: FuncOverloadSym, argc: number): boolean {
@@ -760,7 +764,7 @@ export class SemanticContext {
   }
 
   private isInstanceMethod(fn: FuncOverloadSym): boolean {
-    return !!fn.isSelfMethod || fn.params[0]?.name === "self";
+    return isInstanceMethod(fn);
   }
 
   private isAssociatedMethod(fn: FuncOverloadSym): boolean {
@@ -768,7 +772,7 @@ export class SemanticContext {
   }
 
   private functionTypeFromMethod(fn: FuncOverloadSym, omitSelf: boolean): TypeNode {
-    const hasExplicitSelfParam = fn.params[0]?.name === "self";
+    const hasExplicitSelfParam = isInstanceMethod(fn);
     const params = omitSelf && hasExplicitSelfParam ? fn.params.slice(1) : fn.params;
     return {
       kind: "func",

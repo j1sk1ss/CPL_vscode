@@ -35,6 +35,7 @@ import {
   ContainerSym,
   formatAnnotations,
   hasAnnotation,
+  isInstanceMethod,
   TypeNode,
   UNINITIALIZED_GLOBAL_STORAGE_CODE,
   IMPLICIT_INTEGER_CAST_CODE
@@ -758,10 +759,6 @@ function renderOverloads(
 
   if (opts?.extra) lines.push("", opts.extra);
   return lines.join("\n");
-}
-
-function isInstanceMethod(fn: FuncOverloadSym): boolean {
-  return !!fn.isSelfMethod || fn.params[0]?.name === "self";
 }
 
 function containerNameFromType(sem: SemanticContext, t: TypeNode): string | undefined {

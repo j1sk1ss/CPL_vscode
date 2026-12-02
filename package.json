@@ -2,8 +2,8 @@
   "name": "cpl-lang-simple",
   "displayName": "CPL - VSCode language support and simple static analysis",
   "description": "VS Code extention for CPL",
-  "icon": "./cpl.png",
-  "version": "0.3.0",
+  "icon": "cpl.png",
+  "version": "4.0.0",
   "publisher": "j1sk1ss",
   "engines": {
     "vscode": "^1.80.0"
@@ -92,6 +92,7 @@
   },
   "scripts": {
     "build": "tsc -p ./",
+    "test": "npm run build && node --test tests/*.test.js",
     "watch": "tsc -watch -p ./",
     "package": "vsce package"
   },
