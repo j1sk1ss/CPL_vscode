@@ -45,7 +45,7 @@ function findTestsDirUpwards(startPath?: string): string | undefined {
     : path.dirname(startPath);
 
   while (true) {
-    const candidate = path.join(dir, "tests", "module_testing.py");
+    const candidate = path.join(dir, "tests", "test_compiler_in_general.py");
     if (fs.existsSync(candidate)) return path.join(dir, "tests");
 
     const parent = path.dirname(dir);
@@ -160,7 +160,7 @@ async function runModuleTest(resource?: vscode.Uri): Promise<void> {
 
   const testsDir = findTestsDirUpwards(uri.fsPath);
   if (!testsDir) {
-    void vscode.window.showErrorMessage("Could not find tests/module_testing.py above the selected file.");
+    void vscode.window.showErrorMessage("Could not find tests/test_compiler_in_general.py above the selected file.");
     return;
   }
 
@@ -176,7 +176,7 @@ async function runModuleTest(resource?: vscode.Uri): Promise<void> {
   const workspaceFolder = vscode.workspace.getWorkspaceFolder(uri);
   const execution = new vscode.ShellExecution(
     "python3",
-    ["module_testing.py", "--path", uri.fsPath],
+    ["test_compiler_in_general.py", "--path", uri.fsPath],
     { cwd: testsDir }
   );
 
