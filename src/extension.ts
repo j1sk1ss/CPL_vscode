@@ -830,7 +830,7 @@ export function activate(context: vscode.ExtensionContext) {
   const keywords = [
     "start","exit","function","container","interface","implements","return",
     "defer","if","else","while","loop","switch","case","default",
-    "glob","ro","dref","ref","ptr","lis","break","extern","from","import","syscall","asm","as",
+    "glob","ro","dref","ref","ptr","lis","break","extern","from","import","asm","as",
     "f64","f32","i64","i32","i16","i8","u64","u32","u16","u8","i0","str","arr","not","neg","poparg","sizeof","place","section","align"
   ];
 
@@ -1282,9 +1282,10 @@ An address aligned to \`N\` is divisible by \`N\`. CPUs and ABIs often require o
 Alignment is not a size. A 4-byte value aligned to 64 bytes still stores 4 bytes, but its start address obeys the stronger boundary.`,
 
     // Low-level operations
-    syscall: `**syscall** - directly requests a service from the operating-system kernel.
+    syscall: `**syscall** - cpllib function that directly requests a service from the operating-system kernel.
 
 \`\`\`cpl
+#include <syscall_h.cpl>
 syscall(0x2000004, 1, ref msg, length);
 \`\`\`
 

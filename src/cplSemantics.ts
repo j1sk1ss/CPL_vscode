@@ -1741,6 +1741,7 @@ export class SemanticContext {
   }
 
   callFunc(name: string, args: CallArg[], range: Range) {
+    // cpllib/syscall_h.cpl provides this name; it may not be in the open workspace.
     if (name === "syscall") return;
     const argc = args.length;
     this.pendingCalls.push({
@@ -1755,6 +1756,7 @@ export class SemanticContext {
   }
 
   callNamedOrValue(name: string, args: CallArg[], range: Range) {
+    // cpllib/syscall_h.cpl provides this name; it may not be in the open workspace.
     if (name === "syscall") return;
     const argc = args.length;
 

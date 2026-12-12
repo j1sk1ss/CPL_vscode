@@ -189,7 +189,6 @@ type ParamInfo = {
 type ExprInfo = {
   type: TypeNode;
   identName?: string;
-  isSyscall?: boolean;
   isTypeName?: boolean;
   explicitRef?: boolean;
   requiresExplicitRefForPtr?: boolean;
@@ -216,7 +215,7 @@ const KEYWORDS = new Set([
   // top-level / statements
   "start","exit","function","container","interface","implements","return",
   "defer","if","else","while","loop","switch","case","default",
-  "glob","ro","dref","ref","ptr","lis","break","extern","from","import","syscall","asm","as",
+  "glob","ro","dref","ref","ptr","lis","break","extern","from","import","asm","as",
   "f64","f32","i64","i32","i16","i8","u64","u32","u16","u8","i0","str","arr","not","neg","poparg","sizeof",
   "section","align","place","fn"
 ]);
@@ -2339,18 +2338,6 @@ class Parser {
       return;
     }
 
-    if (this.at("kw", "syscall")) {
-      this.i++;
-      this.expect("punc", "(");
-      if (!this.at("punc", ")")) {
-        this.parseExpression();
-        while (this.match("punc", ",")) this.parseExpression();
-      }
-      this.expect("punc", ")");
-      this.expect("punc", ";");
-      return;
-    }
-
     if (this.at("kw", "asm")) {
       this.i++;
       this.expect("punc", "(");
@@ -2866,8 +2853,7 @@ class Parser {
         this.expect("punc",")");
         const callRange = rangeOf(this.lines, expr.start ?? endTok.start, endTok.end);
 
-        if (expr.isSyscall) {
-        } else if (expr.associatedContainerName && expr.associatedMethodName) {
+        if (expr.associatedContainerName && expr.associatedMethodName) {
           this.sem?.callAssociatedMethod(expr.associatedContainerName, expr.associatedMethodName, args, callRange);
         } else if (expr.instanceContainerName && expr.instanceMethodName) {
           this.sem?.callInstanceMethod(expr.instanceContainerName, expr.instanceMethodName, args, callRange);
@@ -2916,7 +2902,7 @@ class Parser {
         const memberName = this.prev().text;
         const memberRange = rangeOf(this.lines, memberTok.start, memberTok.end);
 
-        if (expr.identName && !expr.isSyscall && !expr.isTypeName) {
+        if (expr.identName && !expr.isTypeName) {
           this.sem?.useVar(expr.identName, rangeOf(this.lines, expr.start ?? 0, expr.end ?? (expr.start ?? 0)));
         }
 
@@ -2934,7 +2920,7 @@ class Parser {
       }
 
       if (this.match("punc","[")) {
-        if (expr.identName && !expr.isSyscall && !expr.isTypeName) {
+        if (expr.identName && !expr.isTypeName) {
           this.sem?.useVar(expr.identName, rangeOf(this.lines, expr.start ?? 0, expr.end ?? (expr.start ?? 0)));
         }
 
@@ -2964,7 +2950,7 @@ class Parser {
       break;
     }
 
-    if (expr.identName && !wasCall && !expr.isSyscall && !expr.isTypeName && !expr.associatedContainerName && !expr.instanceContainerName) {
+    if (expr.identName && !wasCall && !expr.isTypeName && !expr.associatedContainerName && !expr.instanceContainerName) {
       this.sem?.useVar(expr.identName, rangeOf(this.lines, expr.start ?? 0, expr.end ?? (expr.start ?? 0)));
     }
 
@@ -2980,12 +2966,6 @@ class Parser {
 
     const lambda = this.tryParseLambda();
     if (lambda) return lambda;
-
-    if (this.at("kw", "syscall")) {
-      const tok = this.cur();
-      this.i++;
-      return { type: { kind: "unknown" }, isSyscall: true, start: tok.start, end: tok.end };
-    }
 
     if (this.match("kw", "poparg")) {
       const tok = this.prev();
