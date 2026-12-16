@@ -54,6 +54,22 @@ function findTestsDirUpwards(startPath?: string): string | undefined {
   }
 }
 
+function findCsaTestsDirUpwards(startPath?: string): string | undefined {
+  if (!startPath) return undefined;
+  let dir = fs.existsSync(startPath) && fs.statSync(startPath).isDirectory()
+    ? startPath
+    : path.dirname(startPath);
+
+  while (true) {
+    const candidate = path.join(dir, "tests", "csa_tests", "run_csa_tests.py");
+    if (fs.existsSync(candidate)) return path.join(dir, "tests");
+
+    const parent = path.dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+}
+
 const ONLY_THIS_MARKER = ": ONLY_THIS :";
 const temporaryOnlyThisMarkers = new Map<string, number>();
 
@@ -211,6 +227,66 @@ async function runModuleTest(resource?: vscode.Uri): Promise<void> {
       disposable.dispose();
       removeTemporaryOnlyThisMarker(uri.fsPath);
     });
+  }
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
+async function runCsaModuleTest(resource?: vscode.Uri): Promise<void> {
+  const uri = resource ?? vscode.window.activeTextEditor?.document.uri;
+  if (!uri || uri.scheme !== "file") {
+    void vscode.window.showErrorMessage("Open a CPL test file before running CSA module tests.");
+    return;
+  }
+
+  if (path.extname(uri.fsPath) !== ".cpl") {
+    void vscode.window.showErrorMessage("CSA module tests can be run only for .cpl files.");
+    return;
+  }
+
+  const testsDir = findCsaTestsDirUpwards(uri.fsPath);
+  if (!testsDir) {
+    void vscode.window.showErrorMessage("Could not find tests/csa_tests/run_csa_tests.py above the selected file.");
+    return;
+  }
+
+  const projectRoot = path.dirname(testsDir);
+  if (!fs.existsSync(path.join(projectRoot, "Makefile"))) {
+    void vscode.window.showErrorMessage("Could not find Makefile above the selected CSA test.");
+    return;
+  }
+
+  const workspaceFolder = vscode.workspace.getWorkspaceFolder(uri);
+  const testCommand = [
+    "python3",
+    shellQuote(path.join(testsDir, "csa_tests", "run_csa_tests.py")),
+    "--test-file",
+    shellQuote(uri.fsPath)
+  ].join(" ");
+  const execution = new vscode.ShellExecution(`make -s all && ${testCommand}`, { cwd: projectRoot });
+
+  const task = new vscode.Task(
+    { type: "cpl", command: "runCsaModuleTest", file: uri.fsPath },
+    workspaceFolder ?? vscode.TaskScope.Workspace,
+    "Run CSA Module Test",
+    "CPL",
+    execution,
+    []
+  );
+  task.group = vscode.TaskGroup.Test;
+  task.presentationOptions = {
+    reveal: vscode.TaskRevealKind.Always,
+    panel: vscode.TaskPanelKind.Dedicated,
+    clear: true
+  };
+
+  try {
+    await vscode.tasks.executeTask(task);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    void vscode.window.showErrorMessage(`Could not run CSA module test: ${message}`);
   }
 }
 
@@ -817,6 +893,7 @@ export function activate(context: vscode.ExtensionContext) {
     createImplementationCompletionProvider(),
     createImplementationCodeActionProvider(),
     vscode.commands.registerCommand("cpl.runModuleTest", runModuleTest),
+    vscode.commands.registerCommand("cpl.runCsaModuleTest", runCsaModuleTest),
     vscode.window.onDidChangeActiveTextEditor((editor) => updateInactiveBranches(editor)),
     vscode.window.onDidChangeVisibleTextEditors(() => updateVisibleInactiveBranches()),
     vscode.workspace.onDidChangeTextDocument((event) => {

@@ -19,6 +19,7 @@
   "activationEvents": [
     "onLanguage:cpl",
     "onCommand:cpl.runModuleTest",
+    "onCommand:cpl.runCsaModuleTest",
     "onCommand:extension.sayHello"
   ],
   "contributes": {
@@ -64,6 +65,12 @@
         "title": "Run CPL Module Test",
         "category": "CPL",
         "icon": "$(play)"
+      },
+      {
+        "command": "cpl.runCsaModuleTest",
+        "title": "Run CSA Module Test",
+        "category": "CPL",
+        "icon": "$(play)"
       }
     ],
     "menus": {
@@ -72,6 +79,11 @@
           "command": "cpl.runModuleTest",
           "when": "resourceLangId == cpl",
           "group": "navigation@1"
+        },
+        {
+          "command": "cpl.runCsaModuleTest",
+          "when": "resourceLangId == cpl",
+          "group": "navigation@2"
         }
       ],
       "editor/context": [
@@ -79,6 +91,11 @@
           "command": "cpl.runModuleTest",
           "when": "resourceLangId == cpl",
           "group": "navigation@1"
+        },
+        {
+          "command": "cpl.runCsaModuleTest",
+          "when": "resourceLangId == cpl",
+          "group": "navigation@2"
         }
       ],
       "explorer/context": [
@@ -86,6 +103,11 @@
           "command": "cpl.runModuleTest",
           "when": "resourceExtname == .cpl",
           "group": "navigation@1"
+        },
+        {
+          "command": "cpl.runCsaModuleTest",
+          "when": "resourceExtname == .cpl",
+          "group": "navigation@2"
         }
       ]
     }
